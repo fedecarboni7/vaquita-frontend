@@ -27,7 +27,10 @@ import {
 
 interface Props {
   data: Record<string, unknown>;
+  notificationId?: string;
   onDraftSettled?: () => void;
+  onConfirmed?: () => void;
+  onCancelled?: () => void;
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -132,7 +135,13 @@ function buildSavedSummary(data: Record<string, unknown>, currency: string): str
   return `✓ ${typeLabel} registrado: ${amount} — ${description} · ${account}`;
 }
 
-export default function TransactionDraftCard({ data, onDraftSettled }: Props) {
+export default function TransactionDraftCard({
+  data,
+  notificationId,
+  onDraftSettled,
+  onConfirmed,
+  onCancelled,
+}: Props) {
   const queryClient = useQueryClient();
   const { data: accounts = [] } = useAccounts();
   const { data: categories = [] } = useCategories();
@@ -186,7 +195,8 @@ export default function TransactionDraftCard({ data, onDraftSettled }: Props) {
   const selectedDestinationAccountRecord = accounts.find(
     (account) => account.name === selectedDestinationAccount,
   );
-  const selectedAccountCurrency = selectedAccountRecord?.currency ?? "ARS";
+  const requestedCurrency = editData.currency === "USD" ? "USD" : "ARS";
+  const selectedAccountCurrency = selectedAccountRecord?.currency ?? requestedCurrency;
   const selectedDestinationCurrency = selectedDestinationAccountRecord?.currency ?? selectedAccountCurrency;
   const destinationAccountOptions = accounts.filter((account) => account.name !== selectedAccount);
 
@@ -280,6 +290,7 @@ export default function TransactionDraftCard({ data, onDraftSettled }: Props) {
           typeof editData.note === "string" && editData.note.trim()
             ? editData.note.trim()
             : null,
+        ...(notificationId ? { notification_id: notificationId } : {}),
       };
 
       await apiFetch("/expenses", {
@@ -287,8 +298,15 @@ export default function TransactionDraftCard({ data, onDraftSettled }: Props) {
         body: JSON.stringify(payload),
       });
 
-      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+      ]);
       setStatus("saved");
+      onConfirmed?.();
       onDraftSettled?.();
     } catch (error) {
       setStatus("error");
@@ -629,6 +647,7 @@ const handleFieldChange = (field: string, value: string) => {
         <button
           onClick={() => {
             setStatus("cancelled");
+            onCancelled?.();
             onDraftSettled?.();
           }}
           className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-[#1F2937] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#374151]"
