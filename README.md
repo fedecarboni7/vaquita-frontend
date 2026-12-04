@@ -11,6 +11,7 @@ Frontend de [vaquita](https://vaquita.up.railway.app), una app de finanzas perso
 - **Historial de transacciones** — visualizá, filtrá y buscá todos tus movimientos
 - **Cuentas** — administrá múltiples cuentas en distintas monedas
 - **Estadísticas** — gráficos y resúmenes de gastos e ingresos por categoría y período
+- **Emails de vencimientos** — activá desde Configuración el resumen diario de recordatorios y tarjetas
 - **BYOK** — cargá tu propia API key de Groq o Google AI Studio para uso ilimitado
 
 ---

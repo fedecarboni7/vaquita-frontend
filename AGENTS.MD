@@ -41,6 +41,7 @@ In a multi-repo task, only run these when frontend files were changed.
 - `POST /chat` sends `{ messages, pending_draft? }` and receives `{ response_type: "draft" | "clarification" | "answer", message, data, ... }`. Chat responses are not shaped as `{ reply: string }`.
 - Transaction records use the backend `/expenses` endpoints, not `/transactions`: list and available months use `/expenses`, creation uses `POST /expenses`, updates use `PUT /expenses/:id`, deletion uses `DELETE /expenses/:id`, and receipts use `/expenses/:id/receipt`. `transactions` is used for frontend routes and TanStack Query keys.
 - Account, category, budget, statistics, and authentication requests are centralized in their corresponding hooks and use the backend `/accounts`, `/categories`, `/budgets`, `/stats`, and `/auth` routes.
+- Email notification preferences use `useNotificationPreferences` with query key `["notification-preferences"]` and the backend `/settings/notification-preferences` GET/PATCH routes.
 
 ## Agent Draft Flow
 

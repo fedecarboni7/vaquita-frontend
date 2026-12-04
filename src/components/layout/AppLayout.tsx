@@ -108,7 +108,7 @@ export default function AppLayout() {
     } catch {
       // Storage may be disabled; the ref still prevents duplicate toasts in this session.
     }
-    toast(`Tenés ${pendingCount} pendientes`, {
+    toast(`Tenés ${pendingCount} ${pendingCount === 1 ? "pendiente" : "pendientes"}`, {
       duration: 8000,
       action: { label: "Ver", onClick: () => setNotificationsOpen(true) },
     });
@@ -321,7 +321,7 @@ export default function AppLayout() {
             type="button"
             onClick={toggleBalancesVisible}
             aria-label={balancesVisible ? "Ocultar saldos" : "Mostrar saldos"}
-            className="cursor-pointer text-muted-foreground flex items-center bg-transparent border-none p-2"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center bg-transparent border-none p-2 text-muted-foreground md:h-8 md:w-8"
           >
             {balancesVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>

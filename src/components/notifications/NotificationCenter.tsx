@@ -31,7 +31,7 @@ export function NotificationBell({ count, onClick }: NotificationBellProps) {
       onClick={onClick}
       aria-label={count > 0 ? `Notificaciones: ${count} pendientes` : "Notificaciones"}
       title="Notificaciones"
-      className="relative shrink-0"
+      className="relative h-9 w-9 shrink-0 md:h-8 md:w-8"
     >
       <Bell className="h-4 w-4" />
       {count > 0 && (
@@ -130,7 +130,7 @@ export function NotificationPanel({ open, onOpenChange }: NotificationPanelProps
         side={isMobile ? "bottom" : "right"}
         className="max-h-[85dvh] w-full gap-0 overflow-hidden p-0 md:max-h-none md:w-[28rem]"
       >
-        <SheetHeader className="border-b border-border pr-12">
+        <SheetHeader className="min-w-0 border-b border-border pr-12">
           <SheetTitle>Notificaciones</SheetTitle>
           <SheetDescription>
             {notificationsQuery.data?.pending_count ?? 0} pendientes
@@ -163,18 +163,19 @@ export function NotificationPanel({ open, onOpenChange }: NotificationPanelProps
           ) : (
             <ul className="divide-y divide-border">
               {notifications.map((notification) => (
-                <li key={notification.id} className="py-4 first:pt-0 last:pb-0">
+                <li key={notification.id} className="min-w-0 py-4 first:pt-0 last:pb-0">
                   {notification.type === "card_due" ? (
                     <>
-                      <p className="text-sm font-medium">{getCardDueMessage(notification)}</p>
+                      <p className="break-words text-sm font-medium">{getCardDueMessage(notification)}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{formatDueDate(notification.due_date)}</p>
-                      <div className="mt-3 flex justify-end">
+                      <div className="mt-3 flex min-w-0 justify-end">
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
                           disabled={dismissNotification.isPending}
                           onClick={() => dismissNotification.mutate(notification.id)}
+                          className="h-9 shrink-0 md:h-7"
                         >
                           <X className="h-3.5 w-3.5" />
                           Descartar
@@ -183,27 +184,33 @@ export function NotificationPanel({ open, onOpenChange }: NotificationPanelProps
                     </>
                   ) : (
                     <>
-                      <p className="text-sm font-medium">{notification.title}</p>
-                      <div className="mt-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                        <span>
+                      <p className="break-words text-sm font-medium">{notification.title}</p>
+                      <div className="mt-1 flex min-w-0 items-center justify-between gap-3 text-xs text-muted-foreground">
+                        <span className="min-w-0 break-words">
                           {notification.amount != null
                             ? formatAmount(notification.amount, notification.currency)
                             : "Monto sin definir"}
                         </span>
-                        <span>{formatDueDate(notification.due_date)}</span>
+                        <span className="shrink-0">{formatDueDate(notification.due_date)}</span>
                       </div>
-                      <div className="mt-3 flex justify-end gap-2">
+                      <div className="mt-3 flex min-w-0 justify-end gap-2">
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
                           disabled={dismissNotification.isPending}
                           onClick={() => dismissNotification.mutate(notification.id)}
+                          className="h-9 shrink-0 md:h-7"
                         >
                           <X className="h-3.5 w-3.5" />
                           Descartar
                         </Button>
-                        <Button type="button" size="sm" onClick={() => setRegistering(notification)}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setRegistering(notification)}
+                          className="h-9 shrink-0 md:h-7"
+                        >
                           <Check className="h-3.5 w-3.5" />
                           Registrar
                         </Button>
