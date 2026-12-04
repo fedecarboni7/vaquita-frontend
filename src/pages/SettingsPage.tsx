@@ -27,6 +27,8 @@ import { useApiKeyStatus, useDeleteApiKey, useSaveApiKey } from "@/hooks/useApiK
 import { useSetPassword } from "@/hooks/usePasswordSettings";
 import { useAuth } from "@/context/useAuth";
 import ImportWizard from "@/components/settings/ImportWizard";
+import NotificationPreferencesSection from "@/components/settings/NotificationPreferencesSection";
+import RemindersSection from "@/components/settings/RemindersSection";
 import SubcategoryManager from "@/components/settings/SubcategoryManager";
 import { useTheme } from "@/hooks/useTheme";
 import { apiFetchBlob } from "@/api";
@@ -522,6 +524,10 @@ export default function SettingsPage() {
           </div>
         </section>
       )}
+
+      <RemindersSection />
+
+      <NotificationPreferencesSection />
 
       {/* Categorías */}
       <section className="mb-8">

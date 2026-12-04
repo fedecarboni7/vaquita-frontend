@@ -4,8 +4,8 @@ import { NavLink, Outlet } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/useAuth";
-import { useAccounts } from "@/hooks/useAccounts";
-import { useCreditCardAlerts, type CreditCardAlert } from "@/hooks/useCreditCardAlerts";
+import { useNotifications } from "@/hooks/useNotifications";
+import { NotificationBell, NotificationPanel } from "@/components/notifications/NotificationCenter";
 import { useTheme } from "@/hooks/useTheme";
 import { useBalanceVisibility } from "@/hooks/useBalanceVisibility";
 import { getAppLogoUrl, getAppWordmarkUrl } from "@/constants/branding";
@@ -57,18 +57,7 @@ function formatLocalDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function getCreditCardAlertMessage(alert: CreditCardAlert) {
-  if (alert.daysUntilDue === 0) {
-    return `La tarjeta ${alert.accountName} vence hoy.`;
-  }
-  if (alert.daysUntilDue === 1) {
-    return `La tarjeta ${alert.accountName} vence mañana.`;
-  }
-  if (alert.daysUntilDue > 1) {
-    return `La tarjeta ${alert.accountName} vence en ${alert.daysUntilDue} días.`;
-  }
-  return "";
-}
+const DAILY_TOAST_STORAGE_KEY = "notifications_toast_shown_date";
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
@@ -76,9 +65,11 @@ export default function AppLayout() {
   const { balancesVisible, toggleBalancesVisible } = useBalanceVisibility();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showLogoWordmark, setShowLogoWordmark] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const logoWordmarkTimeoutRef = useRef<number | null>(null);
-  const accountsQuery = useAccounts();
-  const creditCardAlerts = useCreditCardAlerts(accountsQuery.data ?? []);
+  const lastToastDateRef = useRef<string | null>(null);
+  const notificationsQuery = useNotifications();
+  const pendingCount = notificationsQuery.data?.pending_count ?? 0;
 
   const appLogoUrl = getAppLogoUrl(isDark);
   const appWordmarkUrl = getAppWordmarkUrl(isDark);
@@ -92,7 +83,7 @@ export default function AppLayout() {
   }, []);
 
   useEffect(() => {
-    if (!accountsQuery.isSuccess || creditCardAlerts.length === 0) {
+    if (!notificationsQuery.isSuccess || pendingCount === 0) {
       return;
     }
     if (typeof window === "undefined") {
@@ -100,30 +91,28 @@ export default function AppLayout() {
     }
 
     const todayKey = formatLocalDateKey(new Date());
-
-    for (const alert of creditCardAlerts) {
-      const storageKey = `alert_shown_${alert.accountId}`;
-      let lastShown: string | null = null;
-
-      try {
-        lastShown = window.localStorage.getItem(storageKey);
-      } catch {
-        lastShown = null;
-      }
-
-      if (lastShown === todayKey) {
-        continue;
-      }
-
-      toast.warning(getCreditCardAlertMessage(alert), { duration: 8000 });
-
-      try {
-        window.localStorage.setItem(storageKey, todayKey);
-      } catch {
-        // noop
-      }
+    if (lastToastDateRef.current === todayKey) return;
+    let lastShown: string | null = null;
+    try {
+      lastShown = window.localStorage.getItem(DAILY_TOAST_STORAGE_KEY);
+    } catch {
+      lastShown = null;
     }
-  }, [accountsQuery.isSuccess, creditCardAlerts]);
+    if (lastShown === todayKey) {
+      lastToastDateRef.current = todayKey;
+      return;
+    }
+    lastToastDateRef.current = todayKey;
+    try {
+      window.localStorage.setItem(DAILY_TOAST_STORAGE_KEY, todayKey);
+    } catch {
+      // Storage may be disabled; the ref still prevents duplicate toasts in this session.
+    }
+    toast(`Tenés ${pendingCount} ${pendingCount === 1 ? "pendiente" : "pendientes"}`, {
+      duration: 8000,
+      action: { label: "Ver", onClick: () => setNotificationsOpen(true) },
+    });
+  }, [notificationsQuery.isSuccess, pendingCount]);
 
   const handleLogoClick = () => {
     setShowLogoWordmark(true);
@@ -326,20 +315,28 @@ export default function AppLayout() {
           ☰
         </button>
         <span className="text-sm font-semibold tracking-wide" style={{ fontFamily: "'Quicksand', sans-serif" }}>vaquita</span>
-        <button
-          type="button"
-          onClick={toggleBalancesVisible}
-          aria-label={balancesVisible ? "Ocultar saldos" : "Mostrar saldos"}
-          className="cursor-pointer text-muted-foreground flex items-center bg-transparent border-none"
-        >
-          {balancesVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-        </button>
+        <div className="flex items-center gap-1">
+          <NotificationBell count={pendingCount} onClick={() => setNotificationsOpen(true)} />
+          <button
+            type="button"
+            onClick={toggleBalancesVisible}
+            aria-label={balancesVisible ? "Ocultar saldos" : "Mostrar saldos"}
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center bg-transparent border-none p-2 text-muted-foreground md:h-8 md:w-8"
+          >
+            {balancesVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
       </header>
 
       {/* Main content */}
       <main className="md:ml-[220px] flex-1 min-w-0 bg-background px-3 sm:px-4 pt-[60px] pb-[88px] md:px-12 md:py-10 md:max-w-[1100px]">
+        <div className="mb-2 hidden h-8 justify-end md:flex">
+          <NotificationBell count={pendingCount} onClick={() => setNotificationsOpen(true)} />
+        </div>
         <Outlet />
       </main>
+
+      <NotificationPanel open={notificationsOpen} onOpenChange={setNotificationsOpen} />
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card border-t border-border py-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] z-[200]">
