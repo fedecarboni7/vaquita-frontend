@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Eye, EyeOff, Key, Shield, type LucideIcon } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/useAuth";
-import { useNotifications } from "@/hooks/useNotifications";
+import { useMarkNotificationsRead, useNotifications } from "@/hooks/useNotifications";
 import { NotificationBell, NotificationPanel } from "@/components/notifications/NotificationCenter";
 import { useTheme } from "@/hooks/useTheme";
 import { useBalanceVisibility } from "@/hooks/useBalanceVisibility";
@@ -69,7 +69,27 @@ export default function AppLayout() {
   const logoWordmarkTimeoutRef = useRef<number | null>(null);
   const lastToastDateRef = useRef<string | null>(null);
   const notificationsQuery = useNotifications();
-  const pendingCount = notificationsQuery.data?.pending_count ?? 0;
+  const unreadCount = notificationsQuery.data?.unread_count ?? 0;
+  const { mutate: markNotificationsRead } = useMarkNotificationsRead();
+  const [newNotificationIds, setNewNotificationIds] = useState<Set<string>>(new Set());
+
+  const openNotifications = useCallback(() => {
+    const unreadIds = (notificationsQuery.data?.items ?? [])
+      .filter((notification) => !notification.is_read)
+      .map((notification) => notification.id);
+    setNewNotificationIds(new Set(unreadIds));
+    setNotificationsOpen(true);
+    if (unreadIds.length > 0) {
+      markNotificationsRead();
+    }
+  }, [markNotificationsRead, notificationsQuery.data]);
+
+  const handleNotificationsOpenChange = (open: boolean) => {
+    setNotificationsOpen(open);
+    if (!open) {
+      setNewNotificationIds(new Set());
+    }
+  };
 
   const appLogoUrl = getAppLogoUrl(isDark);
   const appWordmarkUrl = getAppWordmarkUrl(isDark);
@@ -83,7 +103,7 @@ export default function AppLayout() {
   }, []);
 
   useEffect(() => {
-    if (!notificationsQuery.isSuccess || pendingCount === 0) {
+    if (!notificationsQuery.isSuccess || unreadCount === 0) {
       return;
     }
     if (typeof window === "undefined") {
@@ -108,11 +128,11 @@ export default function AppLayout() {
     } catch {
       // Storage may be disabled; the ref still prevents duplicate toasts in this session.
     }
-    toast(`Tenés ${pendingCount} ${pendingCount === 1 ? "pendiente" : "pendientes"}`, {
+    toast(`Tenés ${unreadCount} ${unreadCount === 1 ? "pendiente" : "pendientes"}`, {
       duration: 8000,
-      action: { label: "Ver", onClick: () => setNotificationsOpen(true) },
+      action: { label: "Ver", onClick: openNotifications },
     });
-  }, [notificationsQuery.isSuccess, pendingCount]);
+  }, [notificationsQuery.isSuccess, openNotifications, unreadCount]);
 
   const handleLogoClick = () => {
     setShowLogoWordmark(true);
@@ -316,7 +336,7 @@ export default function AppLayout() {
         </button>
         <span className="text-sm font-semibold tracking-wide" style={{ fontFamily: "'Quicksand', sans-serif" }}>vaquita</span>
         <div className="flex items-center gap-1">
-          <NotificationBell count={pendingCount} onClick={() => setNotificationsOpen(true)} />
+          <NotificationBell count={unreadCount} onClick={openNotifications} />
           <button
             type="button"
             onClick={toggleBalancesVisible}
@@ -331,12 +351,16 @@ export default function AppLayout() {
       {/* Main content */}
       <main className="md:ml-[220px] flex-1 min-w-0 bg-background px-3 sm:px-4 pt-[60px] pb-[88px] md:px-12 md:py-10 md:max-w-[1100px]">
         <div className="mb-2 hidden h-8 justify-end md:flex">
-          <NotificationBell count={pendingCount} onClick={() => setNotificationsOpen(true)} />
+          <NotificationBell count={unreadCount} onClick={openNotifications} />
         </div>
         <Outlet />
       </main>
 
-      <NotificationPanel open={notificationsOpen} onOpenChange={setNotificationsOpen} />
+      <NotificationPanel
+        open={notificationsOpen}
+        onOpenChange={handleNotificationsOpenChange}
+        newNotificationIds={newNotificationIds}
+      />
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card border-t border-border py-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] z-[200]">

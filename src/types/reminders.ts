@@ -49,9 +49,18 @@ export interface Notification {
   transaction_id: string | null;
   created_at: string;
   resolved_at: string | null;
+  read_at: string | null;
+  snoozed_until: string | null;
+  is_read: boolean;
+}
+
+export interface NotificationCounts {
+  pending_count: number;
+  unread_count: number;
 }
 
 export interface NotificationsResponse {
   items: Notification[];
   pending_count: number;
+  unread_count: number;
 }

@@ -12,7 +12,7 @@ import {
 import TransactionDraftCard from "@/components/TransactionDraftCard";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
-import { useDismissNotification, useNotifications } from "@/hooks/useNotifications";
+import { useDismissNotification, useNotifications, useSnoozeNotification } from "@/hooks/useNotifications";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { formatCurrencyAmount } from "@/lib/utils";
 import type { Notification as AppNotification } from "@/types/reminders";
@@ -29,7 +29,7 @@ export function NotificationBell({ count, onClick }: NotificationBellProps) {
       variant="ghost"
       size="icon"
       onClick={onClick}
-      aria-label={count > 0 ? `Notificaciones: ${count} pendientes` : "Notificaciones"}
+      aria-label={count > 0 ? `Notificaciones: ${count} sin leer` : "Notificaciones"}
       title="Notificaciones"
       className="relative h-9 w-9 shrink-0 md:h-8 md:w-8"
     >
@@ -85,6 +85,12 @@ function getCardDueMessage(notification: AppNotification): string {
   return `${notification.title} venció hace ${overdueDays} ${overdueDays === 1 ? "día" : "días"}.`;
 }
 
+function canSnoozeDueDate(value: string): boolean {
+  const dueDate = parseLocalDate(value);
+  if (!dueDate) return false;
+  return getLocalDayNumber(dueDate) - getLocalDayNumber(new Date()) > 1;
+}
+
 function buildDraftData(
   notification: AppNotification,
   accounts: ReturnType<typeof useAccounts>["data"] extends (infer T)[] | undefined ? T[] : never,
@@ -110,18 +116,25 @@ function buildDraftData(
   };
 }
 
+function UnreadDot({ visible }: { visible: boolean }) {
+  if (!visible) return null;
+  return <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />;
+}
+
 interface NotificationPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  newNotificationIds: Set<string>;
 }
 
-export function NotificationPanel({ open, onOpenChange }: NotificationPanelProps) {
+export function NotificationPanel({ open, onOpenChange, newNotificationIds }: NotificationPanelProps) {
   const [registering, setRegistering] = useState<AppNotification | null>(null);
   const isMobile = useMediaQuery("(max-width: 767px)");
   const notificationsQuery = useNotifications();
   const { data: accounts = [] } = useAccounts();
   const { data: categories = [] } = useCategories();
   const dismissNotification = useDismissNotification();
+  const snoozeNotification = useSnoozeNotification();
   const notifications = notificationsQuery.data?.items ?? [];
 
   return (
@@ -166,9 +179,26 @@ export function NotificationPanel({ open, onOpenChange }: NotificationPanelProps
                 <li key={notification.id} className="min-w-0 py-4 first:pt-0 last:pb-0">
                   {notification.type === "card_due" ? (
                     <>
-                      <p className="break-words text-sm font-medium">{getCardDueMessage(notification)}</p>
+                      <p className="flex items-start gap-2 break-words text-sm font-medium">
+                        <UnreadDot visible={newNotificationIds.has(notification.id)} />
+                        <span className="min-w-0">{getCardDueMessage(notification)}</span>
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">{formatDueDate(notification.due_date)}</p>
-                      <div className="mt-3 flex min-w-0 justify-end">
+                      <div className="mt-3 flex min-w-0 justify-end gap-2">
+                        {canSnoozeDueDate(notification.due_date) && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={snoozeNotification.isPending}
+                            onClick={() => snoozeNotification.mutate(notification.id)}
+                            className="h-9 shrink-0 md:h-7"
+                            title="Ocultar hasta el día anterior al vencimiento"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Descartar
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"
@@ -177,14 +207,17 @@ export function NotificationPanel({ open, onOpenChange }: NotificationPanelProps
                           onClick={() => dismissNotification.mutate(notification.id)}
                           className="h-9 shrink-0 md:h-7"
                         >
-                          <X className="h-3.5 w-3.5" />
-                          Descartar
+                          <Check className="h-3.5 w-3.5" />
+                          Ya la pagué
                         </Button>
                       </div>
                     </>
                   ) : (
                     <>
-                      <p className="break-words text-sm font-medium">{notification.title}</p>
+                      <p className="flex items-start gap-2 break-words text-sm font-medium">
+                        <UnreadDot visible={newNotificationIds.has(notification.id)} />
+                        <span className="min-w-0">{notification.title}</span>
+                      </p>
                       <div className="mt-1 flex min-w-0 items-center justify-between gap-3 text-xs text-muted-foreground">
                         <span className="min-w-0 break-words">
                           {notification.amount != null
