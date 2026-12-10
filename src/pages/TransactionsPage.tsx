@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,6 +22,13 @@ import type { Transaction, TransactionType, CurrencyCode } from "@/types/transac
 
 const UNCATEGORIZED_CATEGORY_FILTER = "none";
 const UNCATEGORIZED_SUBCATEGORY_FILTER = "none";
+
+interface TransactionsNavigationState {
+  month?: string;
+  types?: TransactionType[];
+  categoryIds?: string[];
+  subcategoryIds?: string[];
+}
 
 function getCurrentMonth(): string {
   const now = new Date();
@@ -139,15 +147,23 @@ function SummaryCell({
 }
 
 export default function TransactionsPage() {
+  const location = useLocation();
+  const navigationState = (location.state ?? {}) as TransactionsNavigationState;
   const { balancesVisible } = useBalanceVisibility();
   const { currency } = useCurrency();
-  const [month, setMonth] = useState(getCurrentMonth);
+  const [month, setMonth] = useState(() => navigationState.month ?? getCurrentMonth());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [typeFilters, setTypeFilters] = useState<TransactionType[]>([]);
+  const [typeFilters, setTypeFilters] = useState<TransactionType[]>(
+    () => navigationState.types ?? [],
+  );
   const [accountFilters, setAccountFilters] = useState<string[]>([]);
-  const [categoryFilters, setCategoryFilters] = useState<string[]>([]);
-  const [subcategoryFilters, setSubcategoryFilters] = useState<string[]>([]);
+  const [categoryFilters, setCategoryFilters] = useState<string[]>(
+    () => navigationState.categoryIds ?? [],
+  );
+  const [subcategoryFilters, setSubcategoryFilters] = useState<string[]>(
+    () => navigationState.subcategoryIds ?? [],
+  );
   const [offset, setOffset] = useState(0);
   const [accumulated, setAccumulated] = useState<Transaction[]>([]);
 
@@ -188,12 +204,16 @@ export default function TransactionsPage() {
   );
 
   const effectiveSubcategoryFilters = useMemo(() => {
+    if (categories.length === 0) {
+      return subcategoryFilters;
+    }
+
     const allowed = getAllowedSubcategoryIds(categoryFilters);
     return subcategoryFilters.filter(
       (subcategoryId) =>
         subcategoryId === UNCATEGORIZED_SUBCATEGORY_FILTER || allowed.has(subcategoryId)
     );
-  }, [subcategoryFilters, categoryFilters, getAllowedSubcategoryIds]);
+  }, [subcategoryFilters, categoryFilters, categories.length, getAllowedSubcategoryIds]);
   const hasUncategorizedSubcategoryFilter = effectiveSubcategoryFilters.includes(
     UNCATEGORIZED_SUBCATEGORY_FILTER
   );

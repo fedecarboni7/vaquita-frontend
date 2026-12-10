@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   Bar,
@@ -61,6 +62,8 @@ const DISTINCT_SEQUENCE_ORDER = [
 
 const getSubcategorySliceColor = (index: number): string =>
   DISTINCT_SEQUENCE_ORDER[index % DISTINCT_SEQUENCE_ORDER.length];
+
+const NONE_FILTER_VALUE = "none";
 
 function getCurrentMonth(): string {
   const now = new Date();
@@ -193,6 +196,7 @@ function StatsCharts({
   selectedIncomeCategory,
   onSelectIncomeCategory,
   onClearIncomeCategory,
+  onOpenSubcategory,
   currency,
   categories,
 }: {
@@ -212,6 +216,11 @@ function StatsCharts({
   selectedIncomeCategory: string | null;
   onSelectIncomeCategory: (category: string) => void;
   onClearIncomeCategory: () => void;
+  onOpenSubcategory: (
+    transactionType: "expense" | "income",
+    categoryName: string,
+    subcategoryName: string | null,
+  ) => void;
   currency: CurrencyCode;
   categories: Category[];
 }) {
@@ -255,6 +264,12 @@ function StatsCharts({
     ? "No hay ingresos por subcategoría para esta categoría."
     : "No hay ingresos por categoría este mes.";
   const incomeDonutNameKey = isIncomeSubcategoryView ? "subcategory_name" : "category_name";
+  const expenseCategoryHasRecords = expensesByCategory.some(
+    (item) => item.category_name === selectedCategory,
+  );
+  const incomeCategoryHasRecords = incomeByCategory.some(
+    (item) => item.category_name === selectedIncomeCategory,
+  );
 
   const lineAndBarData = useMemo(
     () =>
@@ -283,8 +298,17 @@ function StatsCharts({
             )}
           </div>
           {chartData.length === 0 ? (
-            <div className="mt-4 flex h-[250px] items-center justify-center rounded-md border border-dashed border-border text-sm text-muted-foreground md:h-[280px]">
-              {donutEmptyState}
+            <div className="mt-4 flex h-[250px] flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border text-sm text-muted-foreground md:h-[280px]">
+              <span>{donutEmptyState}</span>
+              {isSubcategoryView && expenseCategoryHasRecords && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onOpenSubcategory("expense", selectedCategory!, null)}
+                >
+                  Ver registros sin subcategoría
+                </Button>
+              )}
             </div>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3">
@@ -315,10 +339,15 @@ function StatsCharts({
                           fill={isSubcategoryView ? getSubcategorySliceColor(index) : getCategoryColorForName(catName, index)}
                           onClick={
                             isSubcategoryView
-                              ? undefined
+                              ? () =>
+                                  onOpenSubcategory(
+                                    "expense",
+                                    selectedCategory!,
+                                    (item as StatsSubcategoryExpenseItem).subcategory_name,
+                                  )
                               : () => onSelectCategory((item as StatsCategoryExpenseItem).category_name)
                           }
-                          className={isSubcategoryView ? undefined : "cursor-pointer"}
+                          className="cursor-pointer"
                         />
                       );
                     })}
@@ -329,7 +358,14 @@ function StatsCharts({
               <div className="space-y-2 overflow-y-auto pr-1 md:max-h-[160px]">
                 {isSubcategoryView
                   ? subcategoryData.map((item, index) => (
-                      <div key={item.subcategory_name} className="flex items-start gap-2 text-xs">
+                      <button
+                        key={item.subcategory_name}
+                        type="button"
+                        onClick={() =>
+                          onOpenSubcategory("expense", selectedCategory!, item.subcategory_name)
+                        }
+                        className="flex w-full items-start gap-2 text-left text-xs"
+                      >
                         <span
                           className="mt-1 inline-block h-2.5 w-2.5 rounded-full"
                           style={{ backgroundColor: getSubcategorySliceColor(index) }}
@@ -343,7 +379,7 @@ function StatsCharts({
                             })}%)
                           </p>
                         </div>
-                      </div>
+                      </button>
                     ))
                   : expensesByCategory.map((item, index) => (
                       <button
@@ -387,8 +423,17 @@ function StatsCharts({
             )}
           </div>
           {incomeChartData.length === 0 ? (
-            <div className="mt-4 flex h-[250px] items-center justify-center rounded-md border border-dashed border-border text-sm text-muted-foreground md:h-[280px]">
-              {incomeDonutEmptyState}
+            <div className="mt-4 flex h-[250px] flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border text-sm text-muted-foreground md:h-[280px]">
+              <span>{incomeDonutEmptyState}</span>
+              {isIncomeSubcategoryView && incomeCategoryHasRecords && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onOpenSubcategory("income", selectedIncomeCategory!, null)}
+                >
+                  Ver registros sin subcategoría
+                </Button>
+              )}
             </div>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-3">
@@ -419,10 +464,15 @@ function StatsCharts({
                           fill={isIncomeSubcategoryView ? getSubcategorySliceColor(index) : getCategoryColorForName(catName, index)}
                           onClick={
                             isIncomeSubcategoryView
-                              ? undefined
+                              ? () =>
+                                  onOpenSubcategory(
+                                    "income",
+                                    selectedIncomeCategory!,
+                                    (item as StatsSubcategoryExpenseItem).subcategory_name,
+                                  )
                               : () => onSelectIncomeCategory((item as StatsCategoryExpenseItem).category_name)
                           }
-                          className={isIncomeSubcategoryView ? undefined : "cursor-pointer"}
+                          className="cursor-pointer"
                         />
                       );
                     })}
@@ -433,7 +483,14 @@ function StatsCharts({
               <div className="space-y-2 overflow-y-auto pr-1 md:max-h-[160px]">
                 {isIncomeSubcategoryView
                   ? incomeSubcategoryData.map((item, index) => (
-                      <div key={item.subcategory_name} className="flex items-start gap-2 text-xs">
+                      <button
+                        key={item.subcategory_name}
+                        type="button"
+                        onClick={() =>
+                          onOpenSubcategory("income", selectedIncomeCategory!, item.subcategory_name)
+                        }
+                        className="flex w-full items-start gap-2 text-left text-xs"
+                      >
                         <span
                           className="mt-1 inline-block h-2.5 w-2.5 rounded-full"
                           style={{ backgroundColor: getSubcategorySliceColor(index) }}
@@ -447,7 +504,7 @@ function StatsCharts({
                             })}%)
                           </p>
                         </div>
-                      </div>
+                      </button>
                     ))
                   : incomeByCategory.map((item, index) => (
                       <button
@@ -544,6 +601,7 @@ function StatsCharts({
 }
 
 export default function StatsPage() {
+  const navigate = useNavigate();
   const { currency } = useCurrency();
   const [month, setMonth] = useState(getCurrentMonth);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -551,6 +609,32 @@ export default function StatsPage() {
 
   const { data, isLoading, isError, refetch, isFetching } = useStats(month, currency);
   const { data: categories = [] } = useCategories();
+
+  const handleOpenSubcategory = (
+    transactionType: "expense" | "income",
+    categoryName: string,
+    subcategoryName: string | null,
+  ) => {
+    if (categories.length === 0) {
+      return;
+    }
+
+    const category = categories.find(
+      (item) => item.type === transactionType && item.name === categoryName,
+    );
+    const subcategory = subcategoryName
+      ? category?.subcategories.find((item) => item.name === subcategoryName)
+      : undefined;
+
+    navigate("/transactions", {
+      state: {
+        month,
+        types: [transactionType],
+        categoryIds: [category?.id ?? NONE_FILTER_VALUE],
+        subcategoryIds: [subcategory?.id ?? NONE_FILTER_VALUE],
+      },
+    });
+  };
 
   return (
     <div>
@@ -651,6 +735,7 @@ export default function StatsPage() {
               selectedIncomeCategory={selectedIncomeCategory}
               onSelectIncomeCategory={setSelectedIncomeCategory}
               onClearIncomeCategory={() => setSelectedIncomeCategory(null)}
+              onOpenSubcategory={handleOpenSubcategory}
               currency={currency}
               categories={categories}
             />
