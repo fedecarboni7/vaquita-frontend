@@ -1,10 +1,4 @@
-import type { CurrencyCode, Transaction } from "@/types/transaction";
-
-export interface CurrencySummary {
-  income: number;
-  expenses: number;
-  netBalance: number;
-}
+import type { Transaction } from "@/types/transaction";
 
 export interface DayGroup {
   date: string;
@@ -18,24 +12,6 @@ function getAmountSignal(transaction: Transaction): number {
   if (transaction.type === "income") return 1;
   if (transaction.type === "expense") return -1;
   return 0;
-}
-
-export function calculateCurrencySummary(
-  transactions: Transaction[],
-  currency: CurrencyCode,
-): CurrencySummary {
-  let income = 0;
-  let expenses = 0;
-
-  for (const transaction of transactions) {
-    if (transaction.currency !== currency) continue;
-    const signal = getAmountSignal(transaction);
-    if (signal === 0) continue;
-    if (signal > 0) income += transaction.amount;
-    else expenses += transaction.amount;
-  }
-
-  return { income, expenses, netBalance: income - expenses };
 }
 
 function parseDate(dateIso: string): Date {

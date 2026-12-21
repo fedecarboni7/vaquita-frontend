@@ -2,6 +2,17 @@ export type TransactionType = "expense" | "income" | "transfer";
 export type CurrencyCode = "ARS" | "USD";
 export type AccountTypeCode = "savings" | "checking" | "credit_card" | "digital_wallet" | "cash";
 
+export interface CurrencyTotals {
+  income: number;
+  expenses: number;
+  balance: number;
+}
+
+export interface ExpenseSummaryResponse {
+  month: string;
+  totals: Partial<Record<CurrencyCode, CurrencyTotals>>;
+}
+
 export interface Subcategory {
   id: string;
   name: string;

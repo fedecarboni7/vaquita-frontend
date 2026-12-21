@@ -7,12 +7,22 @@ import type {
   Transaction,
 } from "../types/transaction";
 
-interface UseTransactionsParams {
-  month: string; // 'YYYY-MM'
+export interface TransactionFilterParams {
   types?: TransactionType[];
   accountIds?: string[];
   categoryIds?: string[];
   subcategoryIds?: string[];
+}
+
+export interface TransactionPageFilterParams extends TransactionFilterParams {
+  search?: string;
+  uncategorized?: boolean;
+  noSubcategory?: boolean;
+}
+
+interface UseTransactionsParams extends TransactionPageFilterParams {
+  month: string; // 'YYYY-MM'
+  currency?: CurrencyCode;
   limit?: number;
   offset?: number;
 }
@@ -33,16 +43,37 @@ export interface CreateTransactionPayload {
   affects_balance?: boolean;
 }
 
+export function appendTransactionFilterParams(
+  sp: URLSearchParams,
+  params: TransactionFilterParams,
+): void {
+  for (const transactionType of params.types ?? []) {
+    sp.append("types", transactionType);
+  }
+  for (const accountId of params.accountIds ?? []) {
+    sp.append("account_ids", accountId);
+  }
+  for (const categoryId of params.categoryIds ?? []) {
+    sp.append("category_ids", categoryId);
+  }
+  for (const subcategoryId of params.subcategoryIds ?? []) {
+    sp.append("subcategory_ids", subcategoryId);
+  }
+}
+
+export function appendTransactionPageFilterParams(
+  sp: URLSearchParams,
+  params: TransactionPageFilterParams,
+): void {
+  appendTransactionFilterParams(sp, params);
+
+  if (params.search?.trim()) sp.set("search", params.search);
+  if (params.uncategorized) sp.set("uncategorized", "true");
+  if (params.noSubcategory) sp.set("no_subcategory", "true");
+}
+
 function buildSearchParams(params: UseTransactionsParams): string {
-  const {
-    month,
-    types,
-    accountIds,
-    categoryIds,
-    subcategoryIds,
-    limit = 20,
-    offset = 0,
-  } = params;
+  const { month, limit = 20, offset = 0 } = params;
 
   const [year, monthNum] = month.split("-").map(Number);
   const dateFrom = `${year}-${String(monthNum).padStart(2, "0")}-01`;
@@ -54,19 +85,8 @@ function buildSearchParams(params: UseTransactionsParams): string {
   sp.set("date_to", dateTo);
   sp.set("limit", String(limit));
   sp.set("offset", String(offset));
-
-  for (const transactionType of types ?? []) {
-    sp.append("types", transactionType);
-  }
-  for (const accountId of accountIds ?? []) {
-    sp.append("account_ids", accountId);
-  }
-  for (const categoryId of categoryIds ?? []) {
-    sp.append("category_ids", categoryId);
-  }
-  for (const subcategoryId of subcategoryIds ?? []) {
-    sp.append("subcategory_ids", subcategoryId);
-  }
+  appendTransactionPageFilterParams(sp, params);
+  if (params.currency) sp.set("currency", params.currency);
 
   return sp.toString();
 }

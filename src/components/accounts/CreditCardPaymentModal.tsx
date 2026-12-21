@@ -77,6 +77,7 @@ export default function CreditCardPaymentModal({
 
       toast.success("Pago registrado");
       queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
       onOpenChange(false);
     } catch {
       toast.error("No se pudo registrar el pago");

@@ -1,16 +1,17 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTransactions, useAvailableMonths } from "@/hooks/useTransactions";
+import { useTransactionsSummary } from "@/hooks/useTransactionsSummary";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { useBalanceVisibility } from "@/hooks/useBalanceVisibility";
 import { useCurrency } from "@/hooks/useCurrency";
 import { cn, formatCurrencyAmount } from "@/lib/utils";
-import { calculateCurrencySummary } from "@/lib/transactions";
 import CurrencyToggle from "@/components/CurrencyToggle";
 import FilterBar from "@/components/transactions/FilterBar";
 import DayGroupedList from "@/components/transactions/DayGroupedList";
@@ -30,9 +31,36 @@ interface TransactionsNavigationState {
   subcategoryIds?: string[];
 }
 
-function getCurrentMonth(): string {
+type ScrollBehaviorPreference = "auto" | "smooth";
+
+function getTodayKey(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function getCurrentMonth(): string {
+  return getTodayKey().slice(0, 7);
+}
+
+function getButtonScrollBehavior(): ScrollBehaviorPreference {
+  if (typeof window === "undefined") return "auto";
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
+function findScrollTargetDate(transactions: Transaction[], todayKey: string): string | null {
+  const dates = Array.from(new Set(transactions.map((transaction) => transaction.expense_date)))
+    .sort((first, second) => second.localeCompare(first));
+
+  if (dates.includes(todayKey)) return todayKey;
+  return dates.find((date) => date < todayKey) ?? null;
+}
+
+function getOldestLoadedDate(transactions: Transaction[]): string | null {
+  return transactions.reduce<string | null>(
+    (oldest, transaction) =>
+      oldest === null || transaction.expense_date < oldest ? transaction.expense_date : oldest,
+    null,
+  );
 }
 
 function shiftMonth(month: string, delta: number): string {
@@ -129,7 +157,7 @@ function SummaryCell({
   className,
 }: {
   label: string;
-  amount: number;
+  amount: number | null;
   currency: CurrencyCode;
   balancesVisible: boolean;
   className?: string;
@@ -140,7 +168,11 @@ function SummaryCell({
         {label}
       </span>
       <span className={cn("text-sm font-medium tabular-nums", className)}>
-        {balancesVisible ? formatCurrencyAmount(amount, currency) : "••••••"}
+        {amount === null
+          ? "—"
+          : balancesVisible
+            ? formatCurrencyAmount(amount, currency)
+            : "••••••"}
       </span>
     </div>
   );
@@ -154,6 +186,7 @@ export default function TransactionsPage() {
   const [month, setMonth] = useState(() => navigationState.month ?? getCurrentMonth());
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [typeFilters, setTypeFilters] = useState<TransactionType[]>(
     () => navigationState.types ?? [],
   );
@@ -164,8 +197,19 @@ export default function TransactionsPage() {
   const [subcategoryFilters, setSubcategoryFilters] = useState<string[]>(
     () => navigationState.subcategoryIds ?? [],
   );
-  const [offset, setOffset] = useState(0);
-  const [accumulated, setAccumulated] = useState<Transaction[]>([]);
+  const [pagination, setPagination] = useState<{
+    key: string;
+    offset: number;
+    items: Transaction[];
+  }>({ key: "", offset: 0, items: [] });
+  const [scrollRequestId, setScrollRequestId] = useState(0);
+
+  const todayKey = useMemo(() => getTodayKey(), []);
+  const openedOnCurrentMonthRef = useRef(month === getCurrentMonth());
+  const initialAutoScrollDoneRef = useRef(false);
+  const autoScrollLoadsRef = useRef(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const pendingScrollRef = useRef<ScrollBehaviorPreference | null>(null);
 
   // Detail / Edit / Delete state
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
@@ -221,88 +265,121 @@ export default function TransactionsPage() {
     (subcategoryId) => subcategoryId !== UNCATEGORIZED_SUBCATEGORY_FILTER
   );
 
-  const { data, isLoading, isError, refetch } = useTransactions({
-    month,
+  const sharedFilters = {
     types: typeFilters,
     accountIds: accountFilters,
-    categoryIds: hasUncategorizedCategoryFilter ? undefined : categoryFilters,
-    subcategoryIds: hasUncategorizedSubcategoryFilter ? undefined : effectiveSubcategoryFilters,
+    categoryIds: selectedCategoryIds,
+    subcategoryIds: selectedSubcategoryIds,
+    uncategorized: hasUncategorizedCategoryFilter,
+    noSubcategory: hasUncategorizedSubcategoryFilter,
+    search: debouncedSearch,
+  };
+  const listFilterKey = JSON.stringify({ month, currency, ...sharedFilters });
+  const isCurrentPagination = pagination.key === listFilterKey;
+  const offset = isCurrentPagination ? pagination.offset : 0;
+
+  const { data, isLoading, isFetching, isError, refetch } = useTransactions({
+    month,
+    ...sharedFilters,
+    currency,
     limit: 100,
     offset,
   });
 
-  // Merge paginated results
-  const transactions = useMemo(
-    () => (offset === 0 ? (data?.items ?? []) : [...accumulated, ...(data?.items ?? [])]),
-    [offset, data?.items, accumulated]
-  );
+  // Only merge pages loaded for the current filter set.
+  const transactions = useMemo(() => {
+    if (offset === 0) return data?.items ?? [];
+    const accumulatedItems = isCurrentPagination ? pagination.items : [];
+    return [...accumulatedItems, ...(data?.items ?? [])];
+  }, [offset, data?.items, isCurrentPagination, pagination.items]);
   const hasMore = data?.has_more ?? false;
 
-  const categoryFilteredTransactions = useMemo(() => {
-    if (!hasUncategorizedCategoryFilter) return transactions;
+  const {
+    data: summaryData,
+    isPending: isSummaryPending,
+    isError: isSummaryError,
+    refetch: refetchSummary,
+  } = useTransactionsSummary({ month, ...sharedFilters });
 
-    if (selectedCategoryIds.length === 0) {
-      return transactions.filter(
-        (transaction) =>
-          transaction.category_id === null && transaction.type !== "transfer"
-      );
-    }
-
-    const selectedCategoryIdSet = new Set(selectedCategoryIds);
-    return transactions.filter(
-      (transaction) =>
-        (transaction.category_id === null && transaction.type !== "transfer") ||
-        (transaction.category_id !== null && selectedCategoryIdSet.has(transaction.category_id))
-    );
-  }, [transactions, hasUncategorizedCategoryFilter, selectedCategoryIds]);
-
-  const subcategoryFilteredTransactions = useMemo(() => {
-    if (!hasUncategorizedSubcategoryFilter) return categoryFilteredTransactions;
-
-    if (selectedSubcategoryIds.length === 0) {
-      return categoryFilteredTransactions.filter(
-        (transaction) =>
-          transaction.subcategory_id === null && transaction.type !== "transfer"
-      );
-    }
-
-    const selectedSubcategoryIdSet = new Set(selectedSubcategoryIds);
-    return categoryFilteredTransactions.filter(
-      (transaction) =>
-        (transaction.subcategory_id === null && transaction.type !== "transfer") ||
-        (transaction.subcategory_id !== null &&
-          selectedSubcategoryIdSet.has(transaction.subcategory_id))
-    );
-  }, [categoryFilteredTransactions, hasUncategorizedSubcategoryFilter, selectedSubcategoryIds]);
-
-  // Client-side search filtering
-  const filteredTransactions = useMemo(() => {
-    if (!search.trim()) return subcategoryFilteredTransactions;
-    const lowerSearch = search.toLowerCase();
-    return subcategoryFilteredTransactions.filter(t =>
-      t.description?.toLowerCase().includes(lowerSearch) ||
-      t.note?.toLowerCase().includes(lowerSearch) ||
-      (t.category_name ?? t.category)?.toLowerCase().includes(lowerSearch) ||
-      t.subcategory_name?.toLowerCase().includes(lowerSearch) ||
-      t.account?.toLowerCase().includes(lowerSearch)
-    );
-  }, [subcategoryFilteredTransactions, search]);
-
-  // Client-side currency filtering
-  const currencyFilteredTransactions = useMemo(
-    () => filteredTransactions.filter((transaction) => transaction.currency === currency),
-    [filteredTransactions, currency],
-  );
-
-  const monthSummary = useMemo(
-    () => calculateCurrencySummary(filteredTransactions, currency),
-    [filteredTransactions, currency],
-  );
+  const activeTotals = summaryData?.totals[currency] ?? {
+    income: 0,
+    expenses: 0,
+    balance: 0,
+  };
+  const summaryUnavailable = isSummaryError || (isSummaryPending && !summaryData);
 
   const resetPagination = useCallback(() => {
-    setOffset(0);
-    setAccumulated([]);
-  }, []);
+    setPagination({ key: listFilterKey, offset: 0, items: [] });
+  }, [listFilterKey]);
+
+  useEffect(() => {
+    const requestedScrollBehavior = pendingScrollRef.current;
+    const shouldAutoScroll =
+      openedOnCurrentMonthRef.current &&
+      !initialAutoScrollDoneRef.current &&
+      month === todayKey.slice(0, 7);
+
+    if (!requestedScrollBehavior && !shouldAutoScroll) return;
+    if (isLoading || isFetching || !data) return;
+
+    const oldestLoadedDate = getOldestLoadedDate(transactions);
+    const needsMoreForToday =
+      hasMore && (oldestLoadedDate === null || oldestLoadedDate >= todayKey);
+
+    if (needsMoreForToday && autoScrollLoadsRef.current < 20) {
+      autoScrollLoadsRef.current += 1;
+      const nextPagination = {
+        key: listFilterKey,
+        offset: offset + 100,
+        items: transactions,
+      };
+      queueMicrotask(() => setPagination(nextPagination));
+      return;
+    }
+
+    const targetDate = findScrollTargetDate(transactions, todayKey);
+    if (targetDate) {
+      scrollContainerRef.current
+        ?.querySelector(`[data-day="${targetDate}"]`)
+        ?.scrollIntoView({
+          block: "start",
+          behavior: requestedScrollBehavior ?? "auto",
+        });
+    }
+
+    if (requestedScrollBehavior) pendingScrollRef.current = null;
+    if (shouldAutoScroll) initialAutoScrollDoneRef.current = true;
+    autoScrollLoadsRef.current = 0;
+  }, [
+    data,
+    isLoading,
+    isFetching,
+    hasMore,
+    transactions,
+    listFilterKey,
+    scrollRequestId,
+    offset,
+    month,
+    todayKey,
+  ]);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    resetPagination();
+  };
+
+  const handleGoToToday = () => {
+    const currentMonthKey = getCurrentMonth();
+    autoScrollLoadsRef.current = 0;
+
+    if (month !== currentMonthKey) {
+      setMonth(currentMonthKey);
+      resetPagination();
+    }
+
+    pendingScrollRef.current = getButtonScrollBehavior();
+    setScrollRequestId((previous) => previous + 1);
+  };
 
   const handleMonthChange = (delta: number) => {
     setMonth((prev) => shiftMonth(prev, delta));
@@ -360,8 +437,7 @@ export default function TransactionsPage() {
   };
 
   const handleLoadMore = () => {
-    setAccumulated(transactions);
-    setOffset((prev) => prev + 100);
+    setPagination({ key: listFilterKey, offset: offset + 100, items: transactions });
   };
 
   const handleSelect = (t: Transaction) => {
@@ -384,7 +460,7 @@ export default function TransactionsPage() {
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Content */}
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
         <div className="px-2 py-2 sm:px-4">
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-border py-2">
             <div className="flex items-center gap-0.5">
@@ -424,6 +500,17 @@ export default function TransactionsPage() {
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2"
+                onClick={handleGoToToday}
+                aria-label="Ir a hoy"
+              >
+                <CalendarDays className="h-4 w-4" />
+                <span className="hidden sm:inline">Hoy</span>
+              </Button>
             </div>
 
             <div className="flex items-center gap-1 sm:gap-2">
@@ -456,13 +543,13 @@ export default function TransactionsPage() {
                       type="text"
                       placeholder="Buscar descripción..."
                       value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                      onChange={(e) => handleSearchChange(e.target.value)}
                       autoFocus
                     />
                     {search.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setSearch("")}
+                        onClick={() => handleSearchChange("")}
                         aria-label="Limpiar búsqueda"
                         className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
                       >
@@ -494,31 +581,46 @@ export default function TransactionsPage() {
             <div className="grid grid-cols-3 divide-x divide-border">
               <SummaryCell
                 label="Ingresos"
-                amount={monthSummary.income}
+                amount={summaryUnavailable ? null : activeTotals.income}
                 currency={currency}
                 balancesVisible={balancesVisible}
-                className="text-green-500"
+                className={summaryUnavailable ? "text-muted-foreground" : "text-green-500"}
               />
               <SummaryCell
                 label="Gastos"
-                amount={monthSummary.expenses}
+                amount={summaryUnavailable ? null : activeTotals.expenses}
                 currency={currency}
                 balancesVisible={balancesVisible}
-                className="text-red-500"
+                className={summaryUnavailable ? "text-muted-foreground" : "text-red-500"}
               />
               <SummaryCell
                 label="Balance neto"
-                amount={monthSummary.netBalance}
+                amount={summaryUnavailable ? null : activeTotals.balance}
                 currency={currency}
                 balancesVisible={balancesVisible}
                 className={
-                  monthSummary.netBalance >= 0 ? "text-green-500" : "text-red-500"
+                  summaryUnavailable
+                    ? "text-muted-foreground"
+                    : activeTotals.balance >= 0
+                      ? "text-green-500"
+                      : "text-red-500"
                 }
               />
             </div>
+            {isSummaryError && (
+              <div className="flex justify-center border-t border-border py-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void refetchSummary()}
+                >
+                  Reintentar
+                </Button>
+              </div>
+            )}
           </div>
 
-          {isLoading && offset === 0 ? (
+          {isLoading && transactions.length === 0 ? (
             <div className="p-4 space-y-4">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3">
@@ -538,21 +640,26 @@ export default function TransactionsPage() {
                 Reintentar
               </Button>
             </div>
-          ) : currencyFilteredTransactions.length === 0 ? (
+          ) : transactions.length === 0 ? (
             <div className="flex items-center justify-center p-8 text-muted-foreground">
               <p className="text-sm">
-                {search || typeFilters.length || accountFilters.length || categoryFilters.length || effectiveSubcategoryFilters.length
+                {debouncedSearch ||
+                typeFilters.length ||
+                accountFilters.length ||
+                categoryFilters.length ||
+                effectiveSubcategoryFilters.length
                   ? "No hay transacciones con los filtros actuales"
                   : "No hay transacciones en este mes"}
               </p>
             </div>
           ) : (
             <DayGroupedList
-              transactions={currencyFilteredTransactions}
+              transactions={transactions}
               currency={currency}
               balancesVisible={balancesVisible}
-              hasMore={hasMore && search === ""}
+              hasMore={hasMore}
               categories={categories}
+              todayKey={todayKey}
               onLoadMore={handleLoadMore}
               onSelect={handleSelect}
               onEdit={handleEdit}
