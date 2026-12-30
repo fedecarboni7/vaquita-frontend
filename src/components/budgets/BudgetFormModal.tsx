@@ -66,6 +66,12 @@ function BudgetFormContent({ onOpenChange, budget, defaultCurrency }: BudgetForm
   const isEditing = budget !== null;
 
   const updateAmount = (rawValue: string) => {
+    const sanitized = sanitizeAmountInput(rawValue.replace(/\./g, ""));
+    setAmount(sanitized);
+    setDisplayAmount(formatAmountForDisplay(sanitized));
+  };
+
+  const updateAmountFromCalculator = (rawValue: string) => {
     const sanitized = sanitizeAmountInput(rawValue.replace(/\./g, ","));
     setAmount(sanitized);
     setDisplayAmount(formatAmountForDisplay(sanitized));
@@ -167,7 +173,7 @@ function BudgetFormContent({ onOpenChange, budget, defaultCurrency }: BudgetForm
           <AmountInput
             value={displayAmount}
             onChange={(event) => updateAmount(event.target.value)}
-            onValueChange={updateAmount}
+            onValueChange={updateAmountFromCalculator}
             placeholder="0,00"
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-muted-foreground"
           />
