@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ChangeEvent, type KeyboardEvent } from "react";
 import { Calculator } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getRawAmount, sanitizeAmountInput } from "@/lib/amountInput";
@@ -128,6 +128,25 @@ export default function AmountInput({
     [value]
   );
 
+  const setConfirmedValue = useCallback((value: string) => {
+    const numericValue = Number.parseFloat(value);
+    setConfirmedResult(Number.isFinite(numericValue) ? numericValue : null);
+  }, []);
+
+  const handleCurrentValueChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const nextValue = event.target.value.replace(",", ".");
+    if (!/^-?\d*\.?\d*$/.test(nextValue)) {
+      return;
+    }
+
+    setCurrentValue(nextValue);
+    setShouldResetDisplay(false);
+    const numericValue = Number.parseFloat(nextValue);
+    const confirmedValue = Number.isFinite(numericValue) ? numericValue : null;
+    setResult(confirmedValue);
+    setConfirmedResult(confirmedValue);
+  };
+
   const handleUseResult = useCallback(() => {
     if (confirmedResult != null && Number.isFinite(confirmedResult)) {
       const rawValue = confirmedResult.toString();
@@ -135,6 +154,45 @@ export default function AmountInput({
     }
     handleClose();
   }, [confirmedResult, onValueChange, handleClose]);
+
+  const handleCalculatorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+
+    const { key } = event;
+    const isValueInput = event.target instanceof HTMLInputElement;
+    const isValueEntry = /^\d$/.test(key) || key === "." || key === ",";
+
+    if (isValueInput && (isValueEntry || key === "Backspace" || key === "Delete")) {
+      if (shouldResetDisplay && isValueEntry) {
+        event.preventDefault();
+        handleKeyPress(key === "." ? "," : key);
+      }
+      return;
+    }
+
+    const calculatorKey = /^\d$/.test(key)
+      ? key
+      : key === "." || key === ","
+        ? ","
+        : key === "Backspace"
+          ? "⌫"
+          : key === "Delete" || key.toLowerCase() === "c"
+            ? "C"
+            : key === "Enter" || key === "="
+              ? "="
+              : key === "x" || key === "X"
+                ? "*"
+                : ["/", "*", "+", "-"].includes(key)
+                  ? key
+                  : null;
+
+    if (calculatorKey !== null) {
+      event.preventDefault();
+      handleKeyPress(calculatorKey);
+    }
+  };
 
   const handleKeyPress = useCallback((key: string) => {
     setCurrentValue((prev) => {
@@ -146,12 +204,14 @@ export default function AmountInput({
         }
         nextValue = prev.slice(0, -1) || "0";
         setResult(evaluateExpression(nextValue));
+        setConfirmedValue(nextValue);
         return nextValue;
       }
 
       switch (key) {
         case "C":
           setResult(null);
+          setConfirmedResult(null);
           setPreviousValue(null);
           setOperator(null);
           setShouldResetDisplay(false);
@@ -159,6 +219,7 @@ export default function AmountInput({
         case "±":
           nextValue = toggleSign(prev);
           setResult(evaluateExpression(nextValue));
+          setConfirmedValue(nextValue);
           return nextValue;
         case ",":
           if (shouldResetDisplay) {
@@ -170,6 +231,7 @@ export default function AmountInput({
             nextValue = prev;
           }
           setResult(evaluateExpression(nextValue));
+          setConfirmedValue(nextValue);
           return nextValue;
         case "=": {
           if (!operator || previousValue === null) {
@@ -209,6 +271,7 @@ export default function AmountInput({
               nextValue = prev === "0" ? "0" : prev + "00";
             }
             setResult(evaluateExpression(nextValue));
+            setConfirmedValue(nextValue);
             return nextValue;
           }
           if (/^\d$/.test(key)) {
@@ -219,19 +282,17 @@ export default function AmountInput({
               nextValue = prev === "0" ? key : prev + key;
             }
             setResult(evaluateExpression(nextValue));
+            setConfirmedValue(nextValue);
             return nextValue;
           }
           return prev;
       }
     });
-  }, [operator, previousValue, shouldResetDisplay]);
+  }, [operator, previousValue, shouldResetDisplay, setConfirmedValue]);
 
-  const parsedCurrent = Number.parseFloat(currentValue);
   const displayResult = result != null && Number.isFinite(result)
     ? formatForDisplay(result)
-    : Number.isFinite(parsedCurrent)
-      ? formatForDisplay(parsedCurrent)
-      : "0";
+    : "";
   const displayConfirmedResult = confirmedResult != null && Number.isFinite(confirmedResult)
     ? formatForDisplay(confirmedResult)
     : "0";
@@ -271,13 +332,25 @@ export default function AmountInput({
           >
             <Calculator className="h-4 w-4 text-muted-foreground" />
           </PopoverTrigger>
-          <PopoverContent className="w-[220px] p-2">
+          <PopoverContent className="w-[220px] p-2" onKeyDown={handleCalculatorKeyDown}>
           <div
             className="bg-secondary rounded-md p-[10px] mb-2"
             style={{ background: "var(--color-background-secondary)" }}
           >
             <div className="text-xs text-muted-foreground truncate mb-1">{displayExpression}</div>
-            <div className="text-lg font-medium">{displayResult}</div>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Valor de la calculadora"
+              autoComplete="off"
+              spellCheck={false}
+              value={currentValue}
+              onChange={handleCurrentValueChange}
+              className="w-full bg-transparent text-lg font-medium outline-none"
+            />
+            {displayResult && (
+              <div className="text-xs text-muted-foreground text-right">{displayResult}</div>
+            )}
           </div>
           <div className="grid grid-cols-4 gap-1">
             {[
