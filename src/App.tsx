@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import ChatPage from "./pages/ChatPage";
 import LoginPage from "./pages/LoginPage";
 import TransactionsPage from "./pages/TransactionsPage";
@@ -13,9 +14,35 @@ import VerifyEmailPage from "./pages/VerifyEmailPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 
+const pageTitles: Record<string, string> = {
+  "/": "Agente",
+  "/transactions": "Registros",
+  "/stats": "Estadísticas",
+  "/accounts": "Cuentas",
+  "/settings": "Configuración",
+  "/privacy": "Privacidad",
+  "/api-keys-guide": "API Keys",
+  "/login": "Iniciar sesión",
+  "/verify-email": "Verificar email",
+  "/forgot-password": "Restablecer contraseña",
+  "/reset-password": "Nueva contraseña",
+};
+
+function PageTitle() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const pageTitle = pageTitles[pathname];
+    document.title = pageTitle ? `Vaquita | ${pageTitle}` : "Vaquita";
+  }, [pathname]);
+
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <PageTitle />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
