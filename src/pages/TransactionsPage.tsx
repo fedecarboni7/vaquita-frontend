@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -516,50 +516,6 @@ export default function TransactionsPage() {
             <div className="flex items-center gap-1 sm:gap-2">
               <CurrencyToggle />
 
-              <Popover>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Buscar"
-                      className={cn(
-                        "relative",
-                        search ? "text-foreground" : "text-muted-foreground"
-                      )}
-                    >
-                      <Search className="h-4 w-4" />
-                      {search.trim() !== "" && (
-                        <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-primary" />
-                      )}
-                    </Button>
-                  }
-                />
-                <PopoverContent align="end" className="w-[calc(100vw-2rem)] max-w-xs">
-                  <div className="relative">
-                    <input
-                      className="filter-input w-full"
-                      style={{ paddingRight: "2rem" }}
-                      type="text"
-                      placeholder="Buscar descripción..."
-                      value={search}
-                      onChange={(e) => handleSearchChange(e.target.value)}
-                      autoFocus
-                    />
-                    {search.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleSearchChange("")}
-                        aria-label="Limpiar búsqueda"
-                        className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                </PopoverContent>
-              </Popover>
-
               <FilterBar
                 types={typeFilters}
                 accountIds={accountFilters}
@@ -572,6 +528,7 @@ export default function TransactionsPage() {
                 onAccountsChange={handleAccountsChange}
                 onCategoriesChange={handleCategoriesChange}
                 onSubcategoriesChange={handleSubcategoriesChange}
+                onSearchChange={handleSearchChange}
                 onClearFilters={handleClearFilters}
               />
             </div>

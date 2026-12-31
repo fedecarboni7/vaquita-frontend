@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -119,6 +119,7 @@ interface Props {
   onAccountsChange: (accountIds: string[]) => void;
   onCategoriesChange: (categoryIds: string[]) => void;
   onSubcategoriesChange: (subcategoryIds: string[]) => void;
+  onSearchChange: (search: string) => void;
   onClearFilters: () => void;
 }
 
@@ -143,6 +144,7 @@ export default function FilterBar({
   onAccountsChange,
   onCategoriesChange,
   onSubcategoriesChange,
+  onSearchChange,
   onClearFilters,
 }: Props) {
   const accountOptions = useMemo(
@@ -257,7 +259,11 @@ export default function FilterBar({
     types.length > 0;
 
   const activeFilterCount =
-    accountIds.length + categoryIds.length + subcategoryIds.length + types.length;
+    accountIds.length +
+    categoryIds.length +
+    subcategoryIds.length +
+    types.length +
+    Number(search.trim().length > 0);
 
   return (
     <Popover>
@@ -280,6 +286,29 @@ export default function FilterBar({
       />
       <PopoverContent align="end" className="w-[calc(100vw-2rem)] max-w-sm">
         <div className="grid gap-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              className="filter-input w-full"
+              style={{ paddingLeft: "2.25rem", paddingRight: "2rem" }}
+              type="text"
+              aria-label="Buscar descripción"
+              placeholder="Buscar descripción..."
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+            {search.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
           <MultiSelectDropdown
             label="Categorias"
             options={categoryOptions}
