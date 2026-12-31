@@ -630,9 +630,9 @@ export default function TransactionsPage() {
       <Button
         onClick={() => setCreateOpen(true)}
         aria-label="Nueva transacción"
-        className="fixed bottom-20 right-4 z-40 h-14 w-14 rounded-full p-0 shadow-lg md:bottom-8 md:right-8"
+        className="fixed bottom-20 right-4 z-40 h-12 w-12 rounded-full bg-primary/85 p-0 shadow-lg hover:bg-primary/95 md:bottom-8 md:right-8"
       >
-        <Plus className="h-6 w-6" />
+        <Plus className="h-5 w-5" />
       </Button>
 
       {createOpen && (
